@@ -15,7 +15,6 @@ from pydantic_ai.messages import (
     AgentStreamEvent,
     ModelMessage,
     ModelResponse,
-    RetryPromptPart,
     TextPart,
     ToolCallPart,
     ToolReturnPart,
@@ -26,6 +25,7 @@ from pydantic_ai.tools import AgentDepsT, RunContext
 from pydantic_ai.usage import UsageLimits
 
 from pydantic_ai_harness.subagents import SubAgent, SubAgents, SubAgentToolset
+from tests._retries import tool_retries  # pyright: ignore[reportMissingTypeStubs]
 
 
 @dataclass
@@ -242,12 +242,7 @@ class TestDelegation:
         assert result.output == 'all done'
         # The bogus delegation produced a retry prompt naming the unknown agent and
         # listing the valid ones, sorted and comma-separated.
-        retries = [
-            part.content
-            for message in result.all_messages()
-            for part in message.parts
-            if isinstance(part, RetryPromptPart) and part.tool_name == 'delegate_task'
-        ]
+        retries = [part.content for part in tool_retries(result.all_messages(), 'delegate_task')]
         assert any(
             "Unknown sub-agent 'ghost'" in str(r) and 'Available sub-agents: helper, worker' in str(r) for r in retries
         )
@@ -445,12 +440,7 @@ class TestDelegation:
         )
         result = await parent.run('go')
         assert result.output == 'all done'
-        retries = [
-            part.content
-            for message in result.all_messages()
-            for part in message.parts
-            if isinstance(part, RetryPromptPart) and part.tool_name == 'delegate_task'
-        ]
+        retries = [part.content for part in tool_retries(result.all_messages(), 'delegate_task')]
         assert any("Sub-agent 'boomer' failed" in str(r) for r in retries)
 
     async def test_usage_not_shared_when_disabled(self) -> None:
@@ -607,12 +597,7 @@ class TestRunControls:
         result = await parent.run('go')
         assert result.output == 'all done'
         # on_failure returns a normal tool result, so there is no RetryPrompt.
-        retries = [
-            part
-            for message in result.all_messages()
-            for part in message.parts
-            if isinstance(part, RetryPromptPart) and part.tool_name == 'delegate_task'
-        ]
+        retries = tool_retries(result.all_messages(), 'delegate_task')
         assert retries == []
         assert _delegate_returns(result) == ['steer: use existing evidence']
 
@@ -686,12 +671,7 @@ def _crash(message: str = 'provider down') -> FunctionModel:
 
 def _delegate_retries(result: Any) -> list[str]:
     """The `delegate_task` retry-prompt contents from a run result, in order."""
-    return [
-        str(part.content)
-        for message in result.all_messages()
-        for part in message.parts
-        if isinstance(part, RetryPromptPart) and part.tool_name == 'delegate_task'
-    ]
+    return [str(part.content) for part in tool_retries(result.all_messages(), 'delegate_task')]
 
 
 class TestContainErrors:

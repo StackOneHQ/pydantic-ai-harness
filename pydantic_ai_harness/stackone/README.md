@@ -24,6 +24,8 @@ You also need an API key for the model your agent uses.
 pip install "pydantic-ai-harness[stackone]"
 ```
 
+The `stackone` extra needs Python 3.11 or later.
+
 Set the credentials in the shell where you will run the example:
 
 ```bash

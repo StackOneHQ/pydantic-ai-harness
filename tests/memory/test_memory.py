@@ -97,6 +97,15 @@ def _memory_contexts(messages: list[ModelMessage]) -> list[str]:
     ]
 
 
+def _persisted_history(sent: list[ModelMessage], response: ModelMessage) -> list[ModelMessage]:
+    """The history a run persists when `before_model_request` edits are kept.
+
+    Newer Pydantic AI applies those edits to the request only, so a history that already holds a
+    memory block (from an older version) is rebuilt from what the model was sent.
+    """
+    return [*sent, response]
+
+
 def _latest_memory_context(messages: list[ModelMessage]) -> str:
     contexts = _memory_contexts(messages)
     return contexts[-1] if contexts else ''
@@ -912,16 +921,20 @@ class TestInjection:
         store = InMemoryStore()
         await _seed(store, 'main/MEMORY.md', '- version one')
 
+        sent: list[ModelMessage] = []
+
         def finish(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            sent.extend(messages)
             return ModelResponse(parts=[TextPart('done')])
 
         first = await Agent(FunctionModel(finish), capabilities=[Memory(store=store)]).run('first')
-        serialized = first.all_messages_json()
-        assert len(_memory_contexts(first.all_messages())) == 1
+        persisted = _persisted_history(sent, first.all_messages()[-1])
+        serialized = ModelMessagesTypeAdapter.dump_json(persisted)
+        assert len(_memory_contexts(persisted)) == 1
         await _seed(store, 'main/MEMORY.md', '- version two')
 
         for history in (
-            first.all_messages(),
+            persisted,
             ModelMessagesTypeAdapter.validate_json(serialized),
         ):
             captured: list[list[str]] = []
@@ -944,11 +957,15 @@ class TestInjection:
         store = InMemoryStore()
         await _seed(store, 'main/MEMORY.md', '- fact')
 
+        sent: list[ModelMessage] = []
+
         def finish(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            sent.extend(messages)
             return ModelResponse(parts=[TextPart('done')])
 
         first = await Agent(FunctionModel(finish), capabilities=[Memory(store=store)]).run('ORIGINAL USER PROMPT')
-        history = ModelMessagesTypeAdapter.validate_json(first.all_messages_json())
+        persisted = _persisted_history(sent, first.all_messages()[-1])
+        history = ModelMessagesTypeAdapter.validate_json(ModelMessagesTypeAdapter.dump_json(persisted))
         for index, message in enumerate(history):
             if not isinstance(message, ModelRequest) or not _memory_contexts([message]):
                 continue
@@ -990,7 +1007,10 @@ class TestInjection:
         store = InMemoryStore()
         await _seed(store, 'main/MEMORY.md', '- version one')
 
+        sent: list[ModelMessage] = []
+
         def finish(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            sent.extend(messages)
             return ModelResponse(parts=[TextPart('done')])
 
         first = await Agent(FunctionModel(finish), capabilities=[Memory(store=store)]).run('first')
@@ -1000,12 +1020,18 @@ class TestInjection:
             captured.append(_memory_contexts(messages))
             return ModelResponse(parts=[TextPart('done')])
 
-        continued = await Agent(FunctionModel(capture), capabilities=[Memory(store=store, inject_memory=False)]).run(
+        agent = Agent(FunctionModel(capture), capabilities=[Memory(store=store, inject_memory=False)])
+        continued = await agent.run(
             'continue', message_history=ModelMessagesTypeAdapter.validate_json(first.all_messages_json())
         )
 
         assert captured == [[]]
         assert _memory_contexts(continued.all_messages()) == []
+
+        persisted = _persisted_history(sent, first.all_messages()[-1])
+        assert len(_memory_contexts(persisted)) == 1
+        await agent.run('continue', message_history=persisted)
+        assert captured == [[], []]
 
     async def test_for_run_returns_isolated_instances(self) -> None:
         capability = Memory[None]()
@@ -1049,9 +1075,11 @@ class TestInjection:
         await _seed(store, 'main/MEMORY.md', '- personal fact')
         await _seed(store, 'org/MEMORY.md', '- org fact')
         captured: list[list[str]] = []
+        sent: list[list[ModelMessage]] = []
 
         def capture(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
             captured.append(_memory_contexts(messages))
+            sent.append(list(messages))
             return ModelResponse(parts=[TextPart('done')])
 
         agent = Agent(
@@ -1062,7 +1090,8 @@ class TestInjection:
             ],
         )
         first = await agent.run('first')
-        second = await agent.run('second', message_history=first.all_messages())
+        persisted = _persisted_history(sent[0], first.all_messages()[-1])
+        second = await agent.run('second', message_history=persisted)
 
         assert len(captured) == 2
         for contexts in captured:

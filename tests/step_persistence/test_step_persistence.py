@@ -137,6 +137,7 @@ class TestIsProviderValid:
         ]
         assert is_provider_valid(messages) is False
 
+    @pytest.mark.filterwarnings('ignore:.RetryPromptPart. is deprecated')
     def test_retry_prompt_resolves_a_tool_call(self) -> None:
         messages: list[ModelMessage] = [
             ModelResponse(parts=[ToolCallPart(tool_name='add', args={}, tool_call_id='c1')]),
@@ -176,6 +177,7 @@ class TestIsProviderValid:
         ]
         assert is_provider_valid(messages) is False
 
+    @pytest.mark.filterwarnings('ignore:.RetryPromptPart. is deprecated')
     def test_orphan_retry_prompt_is_invalid(self) -> None:
         """`RetryPromptPart` with no matching open call is also rejected."""
         messages: list[ModelMessage] = [
@@ -1442,6 +1444,7 @@ class TestCapabilityHookBranches:
 
 
 class TestNonToolRetryPrompt:
+    @pytest.mark.filterwarnings('ignore:.RetryPromptPart. is deprecated')
     def test_non_tool_retry_prompt_is_valid(self) -> None:
         """`RetryPromptPart(tool_name=None)` is an output-validation retry, not a tool result."""
         messages: list[ModelMessage] = [
@@ -1451,6 +1454,7 @@ class TestNonToolRetryPrompt:
         ]
         assert is_provider_valid(messages) is True
 
+    @pytest.mark.filterwarnings('ignore:.RetryPromptPart. is deprecated')
     def test_tool_retry_prompt_still_needs_open_call(self) -> None:
         """`RetryPromptPart(tool_name=...)` still requires a matching open `ToolCallPart`."""
         messages: list[ModelMessage] = [

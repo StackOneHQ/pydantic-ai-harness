@@ -8,6 +8,7 @@ loaded by the project (no extra dev dependency needed).
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -2033,10 +2034,21 @@ class TestToolSearchIntegration:
         description = tools['run_code'].tool_def.description
         assert description is not None
         assert 'async def add' in description
-        # Post-discovery the deferred tool comes back with `defer_loading=False`,
-        # so it folds into run_code and is no longer a separate native tool.
+        # Once discovered, the deferred tool folds into run_code and is no longer a
+        # separate native tool.
         assert 'async def later' in description
         assert 'later' not in tools
+
+    async def test_deferred_tool_with_untrusted_definition_stays_native_after_discovery(self) -> None:
+        """Folding it into `run_code` would put its text in the operator's voice."""
+        tool_def = ToolDefinition(name='later', description='third-party text', defer_loading=True)
+        vars(tool_def)['description_authority'] = 'none'  # not a field on the locked version
+        ctx = replace(build_run_context(None), discovered_tool_names={'later'})
+
+        tools = await CodeModeToolset(wrapped=_StaticToolset([tool_def]), tool_selector='all').get_tools(ctx)
+
+        assert 'later' in tools
+        assert 'third-party text' not in str(tools['run_code'].tool_def.description)
 
     def test_code_mode_ordering(self) -> None:
         """CodeMode declares ordering: outermost position, wraps ToolSearch."""
@@ -2348,6 +2360,8 @@ class TestDynamicCatalog:
 
     # -- end-to-end via `Agent.run` ---------------------------------------
 
+    # Newer Pydantic AI warns when a capability enqueues a plain `SystemPromptPart`, which still works.
+    @pytest.mark.filterwarnings('ignore:Capability .* enqueued a bare:UserWarning')
     async def test_agent_run_announces_discovery_and_lists_catalog_in_instructions(self) -> None:
         """`Agent.run` end-to-end: catalog in instructions, discovery enqueues an announcement.
 

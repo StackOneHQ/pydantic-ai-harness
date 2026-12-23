@@ -23,7 +23,7 @@ import acp
 import pytest
 from acp import RequestError, schema
 from pydantic import BaseModel
-from pydantic_ai import Agent, DeferredToolRequests, RunContext, UsageLimitExceeded
+from pydantic_ai import Agent, DeferredToolRequests, ModelRetry, RunContext, UsageLimitExceeded
 from pydantic_ai.messages import (
     AgentStreamEvent,
     BinaryContent,
@@ -502,6 +502,7 @@ class TestStreaming:
             ('agent_thought_chunk', 'think'),
         ]
 
+    @pytest.mark.filterwarnings('ignore:.RetryPromptPart. is deprecated')
     async def test_tool_result_failure_is_marked_failed(self) -> None:
         adapter: PydanticAIACPAgent[None, str] = PydanticAIACPAgent(Agent(TestModel()))
         client = FakeClient()
@@ -515,6 +516,54 @@ class TestStreaming:
             'tool_call_update',
             'failed',
         )
+
+    async def test_tool_retry_is_reported_as_failed(self) -> None:
+        async def stream(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> AsyncIterator[str | dict[int, DeltaToolCall]]:
+            if _has_tool_return(messages):
+                yield 'done'
+            else:
+                yield {0: DeltaToolCall(name='lookup', json_args='{}', tool_call_id='c1')}
+
+        agent = Agent(FunctionModel(stream_function=stream))
+
+        @agent.tool_plain
+        def lookup() -> str:
+            raise ModelRetry('try another query')
+
+        adapter: PydanticAIACPAgent[None, str] = PydanticAIACPAgent(agent)
+        client = FakeClient()
+        session_id = await _start(adapter, client)
+
+        await adapter.prompt(prompt=[acp.text_block('go')], session_id=session_id, message_id='m1')
+
+        [(tool_call_id, status, raw_output)] = client.tool_completions()
+        assert (tool_call_id, status) == ('c1', 'failed')
+        assert 'try another query' in str(raw_output)
+
+    async def test_tool_skipped_by_a_final_result_is_not_reported_as_failed(self) -> None:
+        async def stream(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[dict[int, DeltaToolCall]]:
+            [output_tool] = info.output_tools
+            yield {
+                0: DeltaToolCall(name=output_tool.name, json_args='{"response": 1}', tool_call_id='out'),
+                1: DeltaToolCall(name='lookup', json_args='{}', tool_call_id='c1'),
+            }
+
+        agent = Agent(FunctionModel(stream_function=stream), output_type=int, end_strategy='early')
+
+        @agent.tool_plain
+        def lookup() -> str:
+            raise AssertionError('skipped')  # pragma: no cover
+
+        adapter: PydanticAIACPAgent[None, int] = PydanticAIACPAgent(agent)
+        client = FakeClient()
+        session_id = await _start(adapter, client)
+
+        response = await adapter.prompt(prompt=[acp.text_block('go')], session_id=session_id, message_id='m1')
+
+        assert response.stop_reason == 'end_turn'
+        assert 'failed' not in [status for _, status, _ in client.tool_completions()]
 
     async def test_non_json_tool_output_does_not_crash_the_stream(self) -> None:
         class NotJson:
@@ -626,6 +675,7 @@ class TestStopReason:
     def test_usage_limit_maps_to_stop_reason(self, message: str, expected: schema.StopReason) -> None:
         assert _usage_limit_stop_reason(UsageLimitExceeded(message)) == expected
 
+    @pytest.mark.filterwarnings('ignore:This run is about to make model request')
     async def test_request_limit_ends_the_turn_with_max_turn_requests(self) -> None:
         # A model that calls a tool on every request never finishes the turn, so pydantic-ai's
         # default request_limit (50) trips. ACP defines `max_turn_requests` for exactly this; it

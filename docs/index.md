@@ -38,6 +38,7 @@ uv add "pydantic-ai-harness[dynamic-workflow]"  # Dynamic Workflow (adds the Mon
 uv add "pydantic-ai-harness[logfire]"           # Managed Prompt (Logfire-managed prompts)
 uv add "pydantic-ai-harness[exa]"               # Exa Search (web research via the Exa API)
 uv add "pydantic-ai-harness[acp]"               # ACP (Agent Client Protocol SDK)
+uv add "pydantic-ai-harness[stackone]"          # StackOne (SaaS actions over MCP; Python 3.11+)
 ```
 
 The `code-mode` extra is also supported as an alias for `codemode`.

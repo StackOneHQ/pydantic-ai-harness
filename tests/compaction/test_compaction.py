@@ -2134,6 +2134,7 @@ class TestHelperBranchCoverage:
         ]
         assert [p.content for p in _extract_system_prompts(msgs)] == ['a', 'b']
 
+    @pytest.mark.filterwarnings('ignore:.RetryPromptPart. is deprecated')
     def test_collect_and_format_skip_unknown_part_types(self):
         from pydantic_ai.messages import RetryPromptPart, ThinkingPart
 
