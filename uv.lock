@@ -2652,7 +2652,6 @@ modal = [
     { name = "modal" },
 ]
 stackone = [
-    { name = "fastmcp", marker = "python_full_version >= '3.11'" },
     { name = "pydantic-ai-slim", extra = ["mcp"], marker = "python_full_version >= '3.11'" },
 ]
 temporal = [
@@ -2664,6 +2663,7 @@ dev = [
     { name = "anyio", extra = ["trio"] },
     { name = "coverage" },
     { name = "dirty-equals" },
+    { name = "fastmcp", marker = "python_full_version >= '3.11'" },
     { name = "inline-snapshot" },
     { name = "logfire", extra = ["httpx"] },
     { name = "pydantic-ai-harness", extra = ["code-mode"] },
@@ -2682,7 +2682,6 @@ lint = [
 requires-dist = [
     { name = "agent-client-protocol", marker = "extra == 'acp'", specifier = ">=0.11,<0.12" },
     { name = "exa-py", marker = "extra == 'exa'", specifier = ">=2.16.0" },
-    { name = "fastmcp", marker = "python_full_version >= '3.11' and extra == 'stackone'", specifier = ">=3.4.5,<4" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "logfire", marker = "extra == 'logfire'", specifier = ">=4.31.0" },
     { name = "modal", marker = "extra == 'modal'", specifier = ">=1.5.0" },
@@ -2702,6 +2701,7 @@ dev = [
     { name = "anyio", extras = ["trio"], specifier = ">=4.11.0" },
     { name = "coverage", specifier = ">=7.10.7" },
     { name = "dirty-equals", specifier = ">=0.9.0" },
+    { name = "fastmcp", marker = "python_full_version >= '3.11'", specifier = ">=3.4.5,<4" },
     { name = "inline-snapshot", specifier = ">=0.32.5" },
     { name = "logfire", extras = ["httpx"], specifier = ">=4.31.0" },
     { name = "pydantic-ai-harness", extras = ["code-mode"] },
