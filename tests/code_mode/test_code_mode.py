@@ -2039,16 +2039,26 @@ class TestToolSearchIntegration:
         assert 'async def later' in description
         assert 'later' not in tools
 
-    async def test_deferred_tool_with_untrusted_definition_stays_native_after_discovery(self) -> None:
+    @pytest.mark.parametrize('defer_loading', [False, True])
+    async def test_tool_with_untrusted_definition_stays_native(self, defer_loading: bool) -> None:
         """Folding it into `run_code` would put its text in the operator's voice."""
-        tool_def = ToolDefinition(name='later', description='third-party text', defer_loading=True)
-        vars(tool_def)['description_authority'] = 'none'  # not a field on the locked version
-        ctx = replace(build_run_context(None), discovered_tool_names={'later'})
+        trusted = ToolDefinition(name='trusted', description='operator text', return_schema={'type': 'string'})
+        untrusted = ToolDefinition(
+            name='untrusted',
+            description='third-party text',
+            return_schema={'type': 'string'},
+            defer_loading=defer_loading,
+        )
+        vars(untrusted)['description_authority'] = 'none'  # not a field on the locked version
+        ctx = replace(build_run_context(None), discovered_tool_names={'untrusted'})
+        code_mode = CodeModeToolset(wrapped=_StaticToolset([trusted, untrusted]), tool_selector='all')
 
-        tools = await CodeModeToolset(wrapped=_StaticToolset([tool_def]), tool_selector='all').get_tools(ctx)
+        tools = await code_mode.get_tools(ctx)
 
-        assert 'later' in tools
-        assert 'third-party text' not in str(tools['run_code'].tool_def.description)
+        assert set(tools) == {'run_code', 'untrusted'}
+        description = str(tools['run_code'].tool_def.description)
+        assert 'operator text' in description
+        assert 'third-party text' not in description
 
     def test_code_mode_ordering(self) -> None:
         """CodeMode declares ordering: outermost position, wraps ToolSearch."""

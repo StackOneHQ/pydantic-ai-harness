@@ -91,13 +91,13 @@ def _ctx_with_queue() -> RunContext[object]:
 
 
 def _workflow_returns(messages: list[ModelMessage]) -> list[ToolReturnPart]:
-    """All `run_workflow` tool returns in `messages`."""
+    """All `run_workflow` tool returns in `messages`, leaving out retries."""
     return [
         p
         for m in messages
         if isinstance(m, ModelRequest)
         for p in m.parts
-        if isinstance(p, ToolReturnPart) and p.tool_name == 'run_workflow'
+        if isinstance(p, ToolReturnPart) and p.tool_name == 'run_workflow' and str(p.outcome) != 'retried'
     ]
 
 

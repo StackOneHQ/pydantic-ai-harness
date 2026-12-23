@@ -16,7 +16,7 @@ import sys
 from collections.abc import AsyncIterator, Callable
 from dataclasses import FrozenInstanceError, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 import acp
@@ -516,6 +516,21 @@ class TestStreaming:
             'tool_call_update',
             'failed',
         )
+
+    @pytest.mark.parametrize(
+        ('outcome', 'status'), [('success', 'completed'), ('failed', 'failed'), ('denied', 'failed')]
+    )
+    async def test_tool_return_outcome_sets_the_status(
+        self, outcome: Literal['success', 'failed', 'denied'], status: str
+    ) -> None:
+        adapter: PydanticAIACPAgent[None, str] = PydanticAIACPAgent(Agent(TestModel()))
+        client = FakeClient()
+        part = ToolReturnPart(tool_name='t', content='x', tool_call_id='c1', outcome=outcome)
+
+        turn = _TurnState(conn=client, session_id='sid', cwd='.', approval_names=frozenset())
+        await adapter._emit_event(turn, FunctionToolResultEvent(part=part))  # pyright: ignore[reportPrivateUsage]
+
+        assert [getattr(update, 'status', None) for update in client.updates] == [status]
 
     async def test_tool_retry_is_reported_as_failed(self) -> None:
         async def stream(

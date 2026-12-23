@@ -13,8 +13,8 @@ from pydantic_ai.usage import RunUsage
 if TYPE_CHECKING:
     from fastmcp import FastMCP
 
-# `mcp` and `fastmcp` are gated on the `stackone` extra, so slim CI runs (no extras)
-# can't import these modules; ignore them at collection. A conditional expression rather
+# `mcp` and `fastmcp` are gated on the `stackone` extra, so slim CI runs (no extras) and
+# Python 3.10 can't import these modules; ignore them at collection. A conditional expression rather
 # than an `if`: no single environment can take both arms of an install-dependent branch.
 collect_ignore = (
     ['test_capability.py', 'test_toolset.py']

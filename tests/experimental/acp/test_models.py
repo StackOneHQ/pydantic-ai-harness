@@ -74,7 +74,7 @@ async def test_models_all_advertises_every_known_model() -> None:
     response = await adapter.new_session(cwd='/ws')
     option = _model_option(response)
     ids = [model.value for model in _select_options(option)]
-    assert len(ids) > 100  # the whole known set, not a curated handful
+    assert len(ids) > 100  # far more than a handful
     assert ids == list(known_model_names())
     assert option.current_value == ids[0]  # first known model is the default
 

@@ -117,12 +117,12 @@ def _delegate_two_then_finish(first: str, second: str) -> FunctionModel:
 
 
 def _delegate_returns(result: Any) -> list[str]:
-    """The `delegate_task` tool-return contents from a run result, in order."""
+    """The `delegate_task` tool-return contents from a run result, in order, leaving out retries."""
     return [
         str(part.content)
         for message in result.all_messages()
         for part in message.parts
-        if isinstance(part, ToolReturnPart) and part.tool_name == 'delegate_task'
+        if isinstance(part, ToolReturnPart) and part.tool_name == 'delegate_task' and str(part.outcome) != 'retried'
     ]
 
 

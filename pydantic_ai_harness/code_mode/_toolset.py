@@ -198,19 +198,14 @@ def _is_code_execution_tool(tool_def: ToolDefinition) -> bool:
     return bool(tool_def.metadata and 'code_arg_name' in tool_def.metadata)
 
 
-def _is_deferred_tool_foldable(ctx: RunContext[Any], tool_def: ToolDefinition) -> bool:
-    """Whether a `defer_loading=True` tool is revealed and may move into `run_code`.
+def _is_deferred_tool_revealed(ctx: RunContext[Any], tool_def: ToolDefinition) -> bool:
+    """Whether a tool that still carries `defer_loading=True` has been revealed to the model.
 
     Pydantic AI 2.14 clears `defer_loading` on reveal. Later versions keep it set and report
-    visibility through `RunContext.is_tool_available`. They also route a tool whose definition is
-    not trusted as the operator's through a gate, which folding it into `run_code` would bypass.
+    visibility through `RunContext.is_tool_available`.
     """
     is_tool_available: Callable[[ToolDefinition], bool] | None = getattr(ctx, 'is_tool_available', None)
-    return (
-        is_tool_available is not None
-        and is_tool_available(tool_def)
-        and getattr(tool_def, 'description_authority', 'operator') == 'operator'
-    )
+    return is_tool_available is not None and is_tool_available(tool_def)
 
 
 def _sanitize_tool_name(name: str) -> str:
@@ -280,6 +275,7 @@ class CodeModeToolset(WrapperToolset[AgentDepsT]):
 
     - Framework control tools (`tool_kind` set: tool search, capability loading).
     - `defer_loading=True` tools, until tool search or capability loading reveals them.
+    - Tools whose definition is not trusted as the operator's (`description_authority`).
     - `unless_native` tools, so `Model.prepare_request` can drop them when the
       provider supports the native tool.
 
@@ -373,7 +369,11 @@ class CodeModeToolset(WrapperToolset[AgentDepsT]):
             # for them; pydantic-ai has set it on `search_tools` since 1.95.0.
             if tool.tool_def.tool_kind is not None:
                 native_tools[name] = tool
-            elif tool.tool_def.defer_loading and not _is_deferred_tool_foldable(ctx, tool.tool_def):
+            elif getattr(tool.tool_def, 'description_authority', 'operator') != 'operator':
+                # Newer Pydantic AI routes a definition it does not trust as the operator's through
+                # a gate. Folding it would bypass the gate and put its text in `run_code`'s description.
+                native_tools[name] = tool
+            elif tool.tool_def.defer_loading and not _is_deferred_tool_revealed(ctx, tool.tool_def):
                 # Stay native so Tool Search's `defer_loading`/`with_native` flags reach
                 # `Model.prepare_request` unaltered. Once revealed, the tool is sandboxed.
                 native_tools[name] = tool
