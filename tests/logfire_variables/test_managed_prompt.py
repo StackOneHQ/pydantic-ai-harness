@@ -37,9 +37,14 @@ from pydantic_ai.usage import RunUsage
 from pydantic_ai_harness import ManagedPrompt
 from pydantic_ai_harness.logfire import ManagedPrompt as ManagedPromptFromPackage
 
+from ..conftest import IsStr
+
 pytestmark = pytest.mark.anyio
 
 DEFAULT = 'You are a helpful assistant.'
+
+# Without a provider, Logfire 4 records `no_provider` and Logfire 6 records `code_default`.
+NO_PROVIDER_REASON = IsStr(regex='no_provider|code_default')
 
 
 @pytest.fixture(autouse=True, scope='module')
@@ -224,7 +229,7 @@ async def test_records_variable_resolution_span(capfire: CaptureLogfire) -> None
                     'value': '"You are a helpful assistant."',
                     'label': 'null',
                     'version': 'null',
-                    'reason': 'no_provider',
+                    'reason': NO_PROVIDER_REASON,
                     'logfire.json_schema': '{"type":"object","properties":{"name":{},"targeting_key":{"type":"null"},"attributes":{"type":"object"},"value":{},"label":{"type":"null"},"version":{"type":"null"},"reason":{}}}',
                 },
             }
@@ -262,7 +267,7 @@ async def test_baggage_propagates_to_run_and_child_spans(capfire: CaptureLogfire
                     'value': '"You are a helpful assistant."',
                     'label': 'null',
                     'version': 'null',
-                    'reason': 'no_provider',
+                    'reason': NO_PROVIDER_REASON,
                     'logfire.json_schema': '{"type":"object","properties":{"name":{},"targeting_key":{"type":"null"},"attributes":{"type":"object"},"value":{},"label":{"type":"null"},"version":{"type":"null"},"reason":{}}}',
                 },
             },
