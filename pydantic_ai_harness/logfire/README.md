@@ -108,7 +108,10 @@ targeting context and then to the active trace id.
 
 ### Templating with deps
 
-By default the resolved prompt is used verbatim. Pass `render_template=True` to render it as a
+From version 4.36, Logfire first expands `@{name}@` references to other variables. If one does not
+resolve, the run uses the code `default`. Write `\@{` for a literal `@{`.
+
+By default the prompt is used as Logfire returns it. Pass `render_template=True` to render it as a
 Handlebars template against the agent's `deps` -- the same mechanism as
 [`TemplateStr`](https://ai.pydantic.dev/api/#pydantic_ai.TemplateStr) -- so `{{field}}` is filled
 from `deps`:
@@ -187,7 +190,7 @@ Logfire instance instead of the module-level default.
 
 ### Notes
 
-- The prompt resolves to a `str`. By default it's used verbatim; set `render_template=True`
+- The prompt resolves to a `str`. By default it's used as Logfire returns it; set `render_template=True`
   to render `{{...}}` against `deps` (see [Templating with deps](#templating-with-deps)).
 - Resolution is isolated per run via a context variable, so a single capability instance
   is safe to share across concurrent runs.

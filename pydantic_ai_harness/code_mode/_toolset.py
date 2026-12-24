@@ -198,6 +198,16 @@ def _is_code_execution_tool(tool_def: ToolDefinition) -> bool:
     return bool(tool_def.metadata and 'code_arg_name' in tool_def.metadata)
 
 
+def _is_deferred_tool_revealed(ctx: RunContext[Any], tool_def: ToolDefinition) -> bool:
+    """Whether a tool that still carries `defer_loading=True` has been revealed to the model.
+
+    Pydantic AI 2.14 clears `defer_loading` on reveal. Later versions keep it set and report
+    visibility through `RunContext.is_tool_available`.
+    """
+    is_tool_available: Callable[[ToolDefinition], bool] | None = getattr(ctx, 'is_tool_available', None)
+    return is_tool_available is not None and is_tool_available(tool_def)
+
+
 def _sanitize_tool_name(name: str) -> str:
     """Turn a tool name into a valid Python identifier.
 
@@ -264,7 +274,8 @@ class CodeModeToolset(WrapperToolset[AgentDepsT]):
     Some tools always stay native rather than being sandboxed:
 
     - Framework control tools (`tool_kind` set: tool search, capability loading).
-    - `defer_loading=True` tools, until discovery flips them to `defer_loading=False`.
+    - `defer_loading=True` tools, until tool search or capability loading reveals them.
+    - Tools whose definition is not trusted as the operator's (`description_authority`).
     - `unless_native` tools, so `Model.prepare_request` can drop them when the
       provider supports the native tool.
 
@@ -358,10 +369,13 @@ class CodeModeToolset(WrapperToolset[AgentDepsT]):
             # for them; pydantic-ai has set it on `search_tools` since 1.95.0.
             if tool.tool_def.tool_kind is not None:
                 native_tools[name] = tool
-            elif tool.tool_def.defer_loading:
+            elif getattr(tool.tool_def, 'description_authority', 'operator') != 'operator':
+                # Newer Pydantic AI routes a definition it does not trust as the operator's through
+                # a gate. Folding it would bypass the gate and put its text in `run_code`'s description.
+                native_tools[name] = tool
+            elif tool.tool_def.defer_loading and not _is_deferred_tool_revealed(ctx, tool.tool_def):
                 # Stay native so Tool Search's `defer_loading`/`with_native` flags reach
-                # `Model.prepare_request` unaltered. Discovery flips `defer_loading` to
-                # False, and the tool is sandboxed from then on.
+                # `Model.prepare_request` unaltered. Once revealed, the tool is sandboxed.
                 native_tools[name] = tool
             elif tool.tool_def.unless_native:
                 # Keep the local fallback native so `Model.prepare_request` can drop it

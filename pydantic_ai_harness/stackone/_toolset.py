@@ -32,7 +32,7 @@ try:
 except ImportError as _import_error:  # pragma: no cover
     raise ImportError(
         'MCP support is required for the StackOne capability. '
-        'Install it with: pip install "pydantic-ai-harness[stackone]"'
+        'Install it with: pip install "pydantic-ai-harness[stackone]" (Python 3.11 or later)'
     ) from _import_error
 
 __all__ = (

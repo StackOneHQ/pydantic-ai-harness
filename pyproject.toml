@@ -63,6 +63,11 @@ acp = [
 exa = [
     "exa-py>=2.16.0",
 ]
+stackone = [
+    # On Python 3.10 this resolves to `dnspython` 2.8.0, which has advisories fixed only in
+    # releases that need 3.11 (GHSA-vvf4-9x63-8xvv, GHSA-45c3-73f7-pv4m).
+    "pydantic-ai-slim[mcp]>=2.14.1 ; python_full_version >= '3.11'",
+]
 
 [project.urls]
 Homepage = 'https://github.com/pydantic/pydantic-ai-harness'
@@ -86,6 +91,8 @@ dev = [
     "pydantic-ai-slim[spec]>=2.14.1",
     "pytest-examples>=0.0.18",
     "pytest-recording>=0.13.4",
+    # The `stackone` tests run a `fastmcp` server; the 3.11 marker matches the `stackone` extra.
+    "fastmcp>=3.4.5,<4 ; python_full_version >= '3.11'",
 ]
 lint = [
     'ruff>=0.14',

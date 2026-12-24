@@ -1053,12 +1053,17 @@ class TestFileSystemCapability:
     def test_search_files_description_has_string_return_type(self) -> None:
         description = FileSystem().get_toolset().tools['search_files'].description
 
-        assert description == (
+        # Newer Pydantic AI puts the return type inside `<description>`.
+        assert description in (
             '<summary>Search file contents using a regular expression.</summary>\n'
             '<returns>\n'
             '<type>str</type>\n'
             '<description>Matching lines formatted as file:line_number:text.</description>\n'
-            '</returns>'
+            '</returns>',
+            '<summary>Search file contents using a regular expression.</summary>\n'
+            '<returns>\n'
+            '<description>str: Matching lines formatted as file:line_number:text.</description>\n'
+            '</returns>',
         )
 
     def test_protected_defaults(self) -> None:

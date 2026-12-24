@@ -766,7 +766,7 @@ class PydanticAIACPAgent(acp.Agent, Generic[AgentDepsT, OutputDataT]):
             part = event.part
             if isinstance(part, RetryPromptPart):
                 status, raw_output = 'failed', part.model_response()
-            elif part.tool_call_id in turn.denied:
+            elif str(part.outcome) not in ('success', 'skipped') or part.tool_call_id in turn.denied:
                 status, raw_output = 'failed', part.content
             else:
                 status, raw_output = 'completed', part.content

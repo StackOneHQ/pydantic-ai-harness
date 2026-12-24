@@ -17,7 +17,6 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
-    RetryPromptPart,
     TextPart,
     ToolCallPart,
     ToolReturnPart,
@@ -35,6 +34,7 @@ from pydantic_ai_harness.dynamic_workflow import (
     WorkflowAgent,
     WorkflowResourceLimits,
 )
+from tests._retries import tool_retries  # pyright: ignore[reportMissingTypeStubs]
 
 pytestmark = pytest.mark.anyio
 
@@ -91,13 +91,13 @@ def _ctx_with_queue() -> RunContext[object]:
 
 
 def _workflow_returns(messages: list[ModelMessage]) -> list[ToolReturnPart]:
-    """All `run_workflow` tool returns in `messages`."""
+    """All `run_workflow` tool returns in `messages`, leaving out retries."""
     return [
         p
         for m in messages
         if isinstance(m, ModelRequest)
         for p in m.parts
-        if isinstance(p, ToolReturnPart) and p.tool_name == 'run_workflow'
+        if isinstance(p, ToolReturnPart) and p.tool_name == 'run_workflow' and str(p.outcome) != 'retried'
     ]
 
 
@@ -541,13 +541,7 @@ async def test_budget_terminal_result_arrives_as_tool_return_end_to_end() -> Non
     terminal_result = TerminalResult.model_validate(terminal_payload)
     assert 'budget' in terminal_result.error
     assert terminal_result.completed == ['counted(task="first") -> "counted-result"']
-    retry_parts = [
-        p
-        for m in result.all_messages()
-        if isinstance(m, ModelRequest)
-        for p in m.parts
-        if isinstance(p, RetryPromptPart) and p.tool_name == 'run_workflow'
-    ]
+    retry_parts = tool_retries(result.all_messages(), 'run_workflow')
     assert retry_parts == []
 
 
@@ -654,10 +648,7 @@ async def test_nested_workflow_refused_end_to_end() -> None:
         if returns:
             inner_returns.append(returns[-1].content)
             return ModelResponse(parts=[TextPart('inner saw terminal')])
-        retries = [
-            p for m in messages if isinstance(m, ModelRequest) for p in m.parts if isinstance(p, RetryPromptPart)
-        ]
-        assert retries == []
+        assert tool_retries(messages, 'run_workflow') == []
         return ModelResponse(parts=[ToolCallPart(tool_name='run_workflow', args={'code': "await leaf(task='x')"})])
 
     inner: Agent[object, str] = Agent(
@@ -907,13 +898,7 @@ async def test_retry_exhaustion_for_invalid_code_end_to_end() -> None:
         with pytest.raises(UnexpectedModelBehavior, match="Tool 'run_workflow' exceeded max retries count of 2"):
             await agent.run('keep trying invalid code')
 
-    retry_parts = [
-        p
-        for m in messages
-        if isinstance(m, ModelRequest)
-        for p in m.parts
-        if isinstance(p, RetryPromptPart) and p.tool_name == 'run_workflow'
-    ]
+    retry_parts = tool_retries(messages, 'run_workflow')
     assert model_calls == 3
     assert len(retry_parts) == 2
     assert all(isinstance(p.content, str) and p.content.startswith('Syntax error in workflow:') for p in retry_parts)
@@ -1494,7 +1479,10 @@ async def test_reveal_on_deferred_capability_end_to_end_via_agent_run() -> None:
         step = sum(1 for m in messages if isinstance(m, ModelRequest) for p in m.parts if isinstance(p, ToolReturnPart))
         if step == 0:
             return ModelResponse(parts=[ToolCallPart(tool_name='reveal_extra', args={})])
-        announcement_seen.append('async def extra' in _user_prompt_text(messages))
+        # Newer Pydantic AI resolves the toolset afresh on load, so the revealed agent is already in
+        # the tool description and needs no announcement.
+        visible_text = [_user_prompt_text(messages), *(str(tool.description) for tool in info.function_tools)]
+        announcement_seen.append(any('async def extra' in text for text in visible_text))
         if step == 1:
             return ModelResponse(parts=[ToolCallPart(tool_name='load_capability', args={'id': 'wf'})])
         return ModelResponse(parts=[TextPart('done')])

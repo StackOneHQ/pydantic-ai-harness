@@ -8,6 +8,7 @@ loaded by the project (no extra dev dependency needed).
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -2033,10 +2034,31 @@ class TestToolSearchIntegration:
         description = tools['run_code'].tool_def.description
         assert description is not None
         assert 'async def add' in description
-        # Post-discovery the deferred tool comes back with `defer_loading=False`,
-        # so it folds into run_code and is no longer a separate native tool.
+        # Once discovered, the deferred tool folds into run_code and is no longer a
+        # separate native tool.
         assert 'async def later' in description
         assert 'later' not in tools
+
+    @pytest.mark.parametrize('defer_loading', [False, True])
+    async def test_tool_with_untrusted_definition_stays_native(self, defer_loading: bool) -> None:
+        """Folding it into `run_code` would put its text in the operator's voice."""
+        trusted = ToolDefinition(name='trusted', description='operator text', return_schema={'type': 'string'})
+        untrusted = ToolDefinition(
+            name='untrusted',
+            description='third-party text',
+            return_schema={'type': 'string'},
+            defer_loading=defer_loading,
+        )
+        vars(untrusted)['description_authority'] = 'none'  # not a field on the locked version
+        ctx = replace(build_run_context(None), discovered_tool_names={'untrusted'})
+        code_mode = CodeModeToolset(wrapped=_StaticToolset([trusted, untrusted]), tool_selector='all')
+
+        tools = await code_mode.get_tools(ctx)
+
+        assert set(tools) == {'run_code', 'untrusted'}
+        description = str(tools['run_code'].tool_def.description)
+        assert 'operator text' in description
+        assert 'third-party text' not in description
 
     def test_code_mode_ordering(self) -> None:
         """CodeMode declares ordering: outermost position, wraps ToolSearch."""
@@ -2348,6 +2370,8 @@ class TestDynamicCatalog:
 
     # -- end-to-end via `Agent.run` ---------------------------------------
 
+    # Newer Pydantic AI warns when a capability enqueues a plain `SystemPromptPart`, which still works.
+    @pytest.mark.filterwarnings('ignore:Capability .* enqueued a bare:UserWarning')
     async def test_agent_run_announces_discovery_and_lists_catalog_in_instructions(self) -> None:
         """`Agent.run` end-to-end: catalog in instructions, discovery enqueues an announcement.
 

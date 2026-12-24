@@ -15,6 +15,7 @@ default Logfire instance keeps its variable registry across `configure()` calls.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -36,9 +37,14 @@ from pydantic_ai.usage import RunUsage
 from pydantic_ai_harness import ManagedPrompt
 from pydantic_ai_harness.logfire import ManagedPrompt as ManagedPromptFromPackage
 
+from ..conftest import IsStr
+
 pytestmark = pytest.mark.anyio
 
 DEFAULT = 'You are a helpful assistant.'
+
+# Without a provider, Logfire 4 records `no_provider` and Logfire 6 records `code_default`.
+NO_PROVIDER_REASON = IsStr(regex='no_provider|code_default')
 
 
 @pytest.fixture(autouse=True, scope='module')
@@ -77,6 +83,15 @@ _VOLATILE_SPAN_ATTRIBUTES = (
     'model_request_parameters',
 )
 
+# Attributes that Pydantic AI versions newer than the locked one add to its spans. Logfire also
+# lists each one in the span's `logfire.json_schema`.
+_NEWER_SPAN_ATTRIBUTES = (
+    'pydantic_ai.active_capabilities',
+    'pydantic_ai.capabilities',
+    'pydantic_ai.instructions',
+    'pydantic_ai.toolsets',
+)
+
 
 @contextmanager
 def _variables_provider_configured(capfire: CaptureLogfire, variables_config: VariablesConfig) -> Generator[None]:
@@ -97,6 +112,12 @@ def _variables_provider_configured(capfire: CaptureLogfire, variables_config: Va
         logfire.configure(send_to_logfire=False, console=False)
 
 
+def _without_newer_attributes(json_schema: str) -> str:
+    schema = json.loads(json_schema)
+    schema['properties'] = {k: v for k, v in schema['properties'].items() if k not in _NEWER_SPAN_ATTRIBUTES}
+    return json.dumps(schema, separators=(',', ':'))
+
+
 def span_attributes(capfire: CaptureLogfire) -> list[dict[str, Any]]:
     """Each exported span as `{name, attributes}`, with volatile attributes dropped.
 
@@ -106,8 +127,11 @@ def span_attributes(capfire: CaptureLogfire) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     for span in capfire.exporter.exported_spans_as_dict():
         attributes = span['attributes']
-        for key in _VOLATILE_SPAN_ATTRIBUTES:
+        for key in (*_VOLATILE_SPAN_ATTRIBUTES, *_NEWER_SPAN_ATTRIBUTES):
             attributes.pop(key, None)
+        attributes.update(
+            {key: _without_newer_attributes(value) for key, value in attributes.items() if key == 'logfire.json_schema'}
+        )
         result.append({'name': span['name'], 'attributes': attributes})
     return result
 
@@ -205,7 +229,7 @@ async def test_records_variable_resolution_span(capfire: CaptureLogfire) -> None
                     'value': '"You are a helpful assistant."',
                     'label': 'null',
                     'version': 'null',
-                    'reason': 'no_provider',
+                    'reason': NO_PROVIDER_REASON,
                     'logfire.json_schema': '{"type":"object","properties":{"name":{},"targeting_key":{"type":"null"},"attributes":{"type":"object"},"value":{},"label":{"type":"null"},"version":{"type":"null"},"reason":{}}}',
                 },
             }
@@ -243,7 +267,7 @@ async def test_baggage_propagates_to_run_and_child_spans(capfire: CaptureLogfire
                     'value': '"You are a helpful assistant."',
                     'label': 'null',
                     'version': 'null',
-                    'reason': 'no_provider',
+                    'reason': NO_PROVIDER_REASON,
                     'logfire.json_schema': '{"type":"object","properties":{"name":{},"targeting_key":{"type":"null"},"attributes":{"type":"object"},"value":{},"label":{"type":"null"},"version":{"type":"null"},"reason":{}}}',
                 },
             },

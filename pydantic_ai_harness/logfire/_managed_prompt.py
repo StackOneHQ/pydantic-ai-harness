@@ -109,7 +109,7 @@ class ManagedPrompt(AbstractCapability[AgentDepsT]):
     """When `True`, render the resolved prompt as a Handlebars template against the agent's
     `deps` (the same mechanism as [`TemplateStr`][pydantic_ai.TemplateStr]); `{{field}}` is
     filled from `deps`. Requires `pydantic-handlebars` (install `pydantic-ai-slim[spec]`).
-    Defaults to `False`, so the resolved prompt is used verbatim."""
+    Defaults to `False`, so the prompt is used as Logfire returns it."""
 
     logfire_instance: Logfire | None = None
     """Logfire instance to resolve the variable on. When `None`, the global default instance

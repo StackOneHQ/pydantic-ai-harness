@@ -123,7 +123,10 @@ the agent's `RunContext`.
 
 ## Templating with deps
 
-By default the resolved prompt is used verbatim. Pass `render_template=True` to render it as a
+From version 4.36, Logfire first expands `@{name}@` references to other variables. If one does not
+resolve, the run uses the code `default`. Write `\@{` for a literal `@{`.
+
+By default the prompt is used as Logfire returns it. Pass `render_template=True` to render it as a
 Handlebars template against the agent's `deps` -- the same mechanism as
 [`TemplateStr`](/ai/api/pydantic-ai/agent/) -- so `{{field}}` is filled
 from `deps`:

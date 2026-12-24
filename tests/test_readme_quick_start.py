@@ -324,7 +324,10 @@ class TestReadmeQuickStart:
         # dispatches captured in the return metadata, plus the final synthesis.
         # Run with `--inline-snapshot=fix` to update if the example legitimately
         # changes shape.
-        assert result.all_messages() == snapshot(
+        messages = result.all_messages()
+        for message in messages:
+            vars(message).pop('model_id', None)  # added to `ModelResponse` after the locked version
+        assert messages == snapshot(
             [
                 ModelRequest(
                     parts=[
